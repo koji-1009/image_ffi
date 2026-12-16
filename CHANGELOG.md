@@ -1,4 +1,4 @@
-## Unreleased
+## 2.4.1
 
 * Restructure the README: the per-platform output format conditions, previously repeated in several sections, are consolidated into a single format × platform table, and the backend implementation details move to `doc/implementation.md`.
 
