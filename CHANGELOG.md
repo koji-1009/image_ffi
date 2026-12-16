@@ -1,6 +1,6 @@
 ## Unreleased
 
-* Restructure the README: the per-platform output format conditions, previously repeated in several sections, are consolidated into a single format × platform table, and the backend implementation details move to `doc/implementation.md`.
+* Restructure the README: the per-platform output format conditions, previously repeated in several sections, are consolidated into a single format × platform table, the API reference is reorganized into sections by task (convert, resize, orientation, errors), and the backend implementation details move to `doc/implementation.md`.
 
 ## 2.4.0
 

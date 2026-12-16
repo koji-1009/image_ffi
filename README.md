@@ -2,18 +2,20 @@
 
 [![pub package](https://img.shields.io/pub/v/platform_image_converter.svg)](https://pub.dev/packages/platform_image_converter) [![GitHub license](https://img.shields.io/github/license/koji-1009/platform_image_converter)](https://github.com/koji-1009/platform_image_converter/blob/main/LICENSE) [![Analyze](https://img.shields.io/github/actions/workflow/status/koji-1009/platform_image_converter/analyze.yml?branch=main&label=analyze)](https://github.com/koji-1009/platform_image_converter/actions/workflows/analyze.yml) [![Integration Test](https://img.shields.io/github/actions/workflow/status/koji-1009/platform_image_converter/integration_test.yml?branch=main&label=integration%20test)](https://github.com/koji-1009/platform_image_converter/actions/workflows/integration_test.yml)
 
-A high-performance Flutter plugin for cross-platform image format conversion and resizing using native APIs on iOS, macOS, Android, Windows, Linux, and Web.
+A Flutter plugin that converts images between formats and resizes them with each platform's native imaging API, on iOS, macOS, Android, Windows, Linux, and Web.
 
-## Features
+- **Format conversion.** JPEG, PNG, WebP, HEIC, and AVIF output, as far as the platform can encode it ([Output formats](#output-formats)).
+- **Resizing.** Fit within bounds keeping the aspect ratio, or resize to exact dimensions.
+- **EXIF orientation.** Camera photos come out upright on every platform by default.
+- **Native performance.** Platform-native imaging APIs called through FFI and JNI, in a background isolate.
 
-- 🖼️ **Format Conversion**: Convert to JPEG, PNG, WebP, HEIC, and AVIF (availability varies by platform — see [Output Formats](#output-formats)).
-- 📐 **Resizing**: Fit within bounds while keeping the aspect ratio, or resize to exact dimensions.
-- 🧭 **EXIF Orientation**: Camera photos come out upright on every platform by default.
-- ⚡ **Native Performance**: Uses platform-native imaging APIs through FFI and JNI.
+## Install
 
-## Platform Support
+```sh
+flutter pub add platform_image_converter
+```
 
-| Platform | Minimum Version | API Used |
+| Platform | Minimum version | API used |
 |----------|-----------------|----------|
 | iOS      | 14.0            | ImageIO, Core Graphics |
 | macOS    | 10.15           | ImageIO, Core Graphics |
@@ -22,29 +24,45 @@ A high-performance Flutter plugin for cross-platform image format conversion and
 | Linux    | -               | GdkPixbuf |
 | Web      | -               | Canvas API |
 
-## Usage
+## Convert
 
 ```dart
 import 'package:platform_image_converter/platform_image_converter.dart';
 
-// Convert HEIC image to JPEG
 final jpegData = await ImageConverter.convert(
   inputData: heicImageData,
   format: OutputFormat.jpeg,
   quality: 90,
 );
+```
 
-// Convert and resize an image to fit within a width of 200, scaling height proportionally
-final resizedData = await ImageConverter.convert(
+`format` defaults to JPEG. `quality` (1-100, default 100) applies to lossy formats; a value outside 1-100 throws `ArgumentError`. The output is 8-bit and carries no metadata.
+
+Conversion runs in a background isolate. Pass `runInIsolate: false` only for very small images, where the isolate's overhead matters.
+
+## Resize
+
+```dart
+final thumbnailData = await ImageConverter.convert(
   inputData: imageData,
   format: OutputFormat.png,
   resizeMode: const FitResizeMode(width: 200),
 );
 ```
 
-## Supported Formats
+| `resizeMode` | Result |
+|--------------|--------|
+| `OriginalResizeMode()` (default) | Keeps the original dimensions. |
+| `FitResizeMode({int? width, int? height})` | Fits within the given bounds, keeping the aspect ratio. Give at least one dimension; the other is scaled proportionally. Never scales up. |
+| `ExactResizeMode({required int width, required int height})` | Resizes to exact dimensions, possibly changing the aspect ratio. |
 
-### Input Formats
+## Orientation
+
+By default (`orientation: ExifOrientationPolicy.apply`), the source's EXIF orientation is baked into the output pixels: a 90°/270° rotation swaps width and height, and `resizeMode` applies to the oriented dimensions. `ExifOrientationPolicy.ignore` encodes the decoded pixels as-is.
+
+## Formats
+
+### Input formats
 
 - **iOS/macOS**: JPEG, PNG, HEIC, WebP, BMP, GIF, TIFF, and more
 - **Android**: JPEG, PNG, WebP, GIF, BMP, HEIC (Android 9+)
@@ -52,7 +70,7 @@ final resizedData = await ImageConverter.convert(
 - **Linux**: JPEG, PNG, GIF, BMP, and WebP, HEIC (with the relevant GdkPixbuf loader)
 - **Web**: JPEG, PNG, WebP, GIF, BMP
 
-### Output Formats
+### Output formats
 
 |           | JPEG | PNG | WebP  | HEIC  | AVIF  |
 |-----------|:----:|:---:|:-----:|:-----:|:-----:|
@@ -72,46 +90,27 @@ final resizedData = await ImageConverter.convert(
 6. Requires a writable `avif` GdkPixbuf format: a GdkPixbuf built with glycin plus a libheif AV1 encoder plugin (e.g. `libheif-plugin-aomenc`), or a loader module such as `libavif-gdk-pixbuf`.
 7. Depends on browser support.
 
-An unavailable format throws `UnsupportedFormatException`. Its `reason` is `platformUnsupported` for ❌ and `codecUnavailable` when a ⚠️ condition is not met, so catch it and fall back to another format.
+An unavailable format throws `UnsupportedFormatException` ([Errors](#errors)). How each platform decodes, resizes, and encodes: [doc/implementation.md](https://github.com/koji-1009/platform_image_converter/blob/main/doc/implementation.md).
 
-## API Reference
-
-### `ImageConverter.convert()`
+## Errors
 
 ```dart
-static Future<Uint8List> convert({
-  required Uint8List inputData,
-  OutputFormat format = OutputFormat.jpeg,
-  int quality = 100,
-  ResizeMode resizeMode = const OriginalResizeMode(),
-  ExifOrientationPolicy orientation = ExifOrientationPolicy.apply,
-  bool runInIsolate = true,
-}) async
+Future<Uint8List> toAvifOrJpeg(Uint8List data) async {
+  try {
+    return await ImageConverter.convert(inputData: data, format: OutputFormat.avif);
+  } on UnsupportedFormatException {
+    return ImageConverter.convert(inputData: data, format: OutputFormat.jpeg);
+  }
+}
 ```
 
-- `inputData`: Raw image data to convert.
-- `format`: Target image format (default: JPEG).
-- `quality`: Compression quality 1-100 for lossy formats (default: 100).
-- `resizeMode`: How to resize (default: keep the original dimensions).
-  - `OriginalResizeMode()`: Keeps the original dimensions.
-  - `FitResizeMode({int? width, int? height})`: Fits within the given bounds, keeping the aspect ratio. Give at least one dimension; the other is scaled proportionally. Never scales up.
-  - `ExactResizeMode({required int width, required int height})`: Resizes to exact dimensions, possibly changing the aspect ratio.
-- `orientation`: How to handle the source's EXIF orientation tag.
-  - `ExifOrientationPolicy.apply` (default): Bakes the orientation into the output pixels. A 90°/270° rotation swaps width and height, and the resize applies to the oriented dimensions.
-  - `ExifOrientationPolicy.ignore`: Encodes the decoded pixels as-is.
-- `runInIsolate`: Run in a background isolate (default: `true`). Set to `false` only for very small images where isolate overhead matters.
+Every conversion failure is an `ImageConversionException`, and its subclass names the cause:
 
-Output is 8-bit and carries no metadata.
-
-**Throws** (all conversion failures extend `ImageConversionException`):
-
-- `ArgumentError`: `quality` is outside 1-100.
-- `UnsupportedPlatformException`: The current platform has no conversion backend.
-- `UnsupportedFormatException`: The output format is unavailable (see [Output Formats](#output-formats)).
+- `UnsupportedFormatException`: The output format is unavailable. Its `reason` is `platformUnsupported` for ❌ in [Output formats](#output-formats), and `codecUnavailable` when a ⚠️ condition is not met.
 - `ImageDecodingException`: The input cannot be decoded.
 - `ImageEncodingException`: The image cannot be encoded to the target format.
-- `ImageConversionException`: Other conversion errors.
+- `UnsupportedPlatformException`: The current platform has no conversion backend.
 
-## Implementation Details
+## License
 
-How each platform backend works is described in [doc/implementation.md](https://github.com/koji-1009/platform_image_converter/blob/main/doc/implementation.md).
+[MIT](https://github.com/koji-1009/platform_image_converter/blob/main/LICENSE)
