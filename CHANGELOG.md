@@ -1,3 +1,7 @@
+## Unreleased
+
+* Restructure the README: the per-platform output format conditions, previously repeated in several sections, are consolidated into a single format × platform table, and the backend implementation details move to `doc/implementation.md`.
+
 ## 2.4.0
 
 * Raise the minimum `jni` version to 1.1.0 (previously 1.0.0). The Android bindings are regenerated with `jnigen` 1.0.1, which requires `jni` 1.1.
